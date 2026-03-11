@@ -1,0 +1,152 @@
+syntax = "proto3";
+
+package match.v1;
+
+option go_package = "github.com/ilyapanov/hoopmatch/backend/gen/go/match/v1;matchv1";
+
+service MatchService {
+  rpc CreateMatch(CreateMatchRequest) returns (CreateMatchResponse);
+  rpc JoinMatch(JoinMatchRequest) returns (JoinMatchResponse);
+  rpc SubmitResult(SubmitResultRequest) returns (SubmitResultResponse);
+  rpc ConfirmResult(ConfirmResultRequest) returns (ConfirmResultResponse);
+  rpc GetMatch(GetMatchRequest) returns (GetMatchResponse);
+  rpc ListMyMatches(ListMyMatchesRequest) returns (ListMyMatchesResponse);
+}
+
+service MatchLiveService {
+  rpc WatchMatch(WatchMatchRequest) returns (stream MatchEvent);
+  rpc SubmitEvents(stream PlayerEvent) returns (SubmitEventsResponse);
+  rpc LiveSession(stream PlayerEvent) returns (stream MatchEvent);
+}
+
+enum MatchFormat {
+  MATCH_FORMAT_UNSPECIFIED = 0;
+  MATCH_FORMAT_ONE_VS_ONE = 1;
+  MATCH_FORMAT_TWO_VS_TWO = 2;
+  MATCH_FORMAT_THREE_VS_THREE = 3;
+  MATCH_FORMAT_FIVE_VS_FIVE = 4;
+}
+
+enum MatchStatus {
+  MATCH_STATUS_UNSPECIFIED = 0;
+  MATCH_STATUS_CREATED = 1;
+  MATCH_STATUS_ACTIVE = 2;
+  MATCH_STATUS_RESULT_PENDING = 3;
+  MATCH_STATUS_COMPLETED = 4;
+  MATCH_STATUS_CANCELLED = 5;
+}
+
+enum PlayerEventType {
+  PLAYER_EVENT_TYPE_UNSPECIFIED = 0;
+  PLAYER_EVENT_TYPE_READY = 1;
+  PLAYER_EVENT_TYPE_SCORE_CHANGED = 2;
+  PLAYER_EVENT_TYPE_FOUL = 3;
+  PLAYER_EVENT_TYPE_TIMEOUT = 4;
+}
+
+enum MatchEventType {
+  MATCH_EVENT_TYPE_UNSPECIFIED = 0;
+  MATCH_EVENT_TYPE_PLAYER_JOINED = 1;
+  MATCH_EVENT_TYPE_PLAYER_READY = 2;
+  MATCH_EVENT_TYPE_SCORE_UPDATED = 3;
+  MATCH_EVENT_TYPE_RESULT_SUBMITTED = 4;
+  MATCH_EVENT_TYPE_MATCH_STARTED = 5;
+  MATCH_EVENT_TYPE_MATCH_COMPLETED = 6;
+  MATCH_EVENT_TYPE_MATCH_CANCELLED = 7;
+}
+
+message Match {
+  string id = 1;
+  string creator_id = 2;
+  MatchFormat format = 3;
+  MatchStatus status = 4;
+  repeated string team_a_player_ids = 5;
+  repeated string team_b_player_ids = 6;
+  int32 team_a_score = 7;
+  int32 team_b_score = 8;
+  string submitted_by_user_id = 9;
+  int64 created_at_unix = 10;
+  int64 completed_at_unix = 11;
+}
+
+message CreateMatchRequest {
+  MatchFormat format = 1;
+}
+
+message CreateMatchResponse {
+  string match_id = 1;
+  MatchStatus status = 2;
+}
+
+message JoinMatchRequest {
+  string match_id = 1;
+  int32 preferred_team = 2;
+}
+
+message JoinMatchResponse {
+  MatchStatus status = 1;
+  int32 joined_team = 2;
+}
+
+message SubmitResultRequest {
+  string match_id = 1;
+  int32 team_a_score = 2;
+  int32 team_b_score = 3;
+}
+
+message SubmitResultResponse {
+  MatchStatus status = 1;
+}
+
+message ConfirmResultRequest {
+  string match_id = 1;
+  bool confirmed = 2;
+}
+
+message ConfirmResultResponse {
+  MatchStatus status = 1;
+}
+
+message GetMatchRequest {
+  string match_id = 1;
+}
+
+message GetMatchResponse {
+  Match match = 1;
+}
+
+message ListMyMatchesRequest {
+  MatchStatus status_filter = 1;
+  int32 limit = 2;
+}
+
+message ListMyMatchesResponse {
+  repeated Match matches = 1;
+}
+
+message WatchMatchRequest {
+  string match_id = 1;
+}
+
+message MatchEvent {
+  string match_id = 1;
+  MatchEventType type = 2;
+  string actor_user_id = 3;
+  int32 team_a_score = 4;
+  int32 team_b_score = 5;
+  string message = 6;
+  int64 emitted_at_unix = 7;
+}
+
+message PlayerEvent {
+  string match_id = 1;
+  PlayerEventType type = 2;
+  int32 team_a_score = 3;
+  int32 team_b_score = 4;
+  int64 occurred_at_unix = 5;
+}
+
+message SubmitEventsResponse {
+  int32 accepted_count = 1;
+  MatchStatus final_status = 2;
+}

@@ -1,0 +1,36 @@
+global:
+  imagePullPolicy: IfNotPresent
+  imageTag: dev
+
+services:
+  auth:
+    image: hoopmatch-auth
+    grpcPort: 50051
+    metricsPort: 9091
+    replicas: 1
+  match:
+    image: hoopmatch-match
+    grpcPort: 50052
+    metricsPort: 9092
+    replicas: 1
+  rating:
+    image: hoopmatch-rating
+    grpcPort: 50053
+    metricsPort: 9093
+    replicas: 1
+  notification:
+    image: hoopmatch-notification
+    grpcPort: 50054
+    metricsPort: 9094
+    replicas: 1
+
+config:
+  env: dev
+  logLevel: info
+  kafkaBrokers: kafka:9092
+  redisAddr: redis:6379
+  jwtSecret: dev-secret-change-me-please-32-chars
+
+postgres:
+  user: hoopmatch
+  password: hoopmatch

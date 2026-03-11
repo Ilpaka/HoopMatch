@@ -1,0 +1,51 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: notification
+  namespace: hoopmatch
+  labels: { app: notification }
+spec:
+  selector: { app: notification }
+  ports:
+    - { name: grpc, port: 50054, targetPort: 50054 }
+    - { name: metrics, port: 9094, targetPort: 9094 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification
+  namespace: hoopmatch
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: notification }
+  template:
+    metadata:
+      labels: { app: notification }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9094"
+    spec:
+      containers:
+        - name: notification
+          image: hoopmatch-notification:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: grpc, containerPort: 50054 }
+            - { name: metrics, containerPort: 9094 }
+          envFrom:
+            - configMapRef: { name: hoopmatch-config }
+          env:
+            - { name: GRPC_PORT,    value: "50054" }
+            - { name: METRICS_PORT, value: "9094" }
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: hoopmatch-secret, key: JWT_SECRET } }
+          readinessProbe:
+            tcpSocket: { port: 50054 }
+            initialDelaySeconds: 5
+          livenessProbe:
+            tcpSocket: { port: 50054 }
+            initialDelaySeconds: 30
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits:   { cpu: 500m, memory: 256Mi }

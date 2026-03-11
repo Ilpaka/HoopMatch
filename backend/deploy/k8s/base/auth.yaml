@@ -1,0 +1,63 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth
+  namespace: hoopmatch
+  labels:
+    app: auth
+spec:
+  selector:
+    app: auth
+  ports:
+    - name: grpc
+      port: 50051
+      targetPort: 50051
+    - name: metrics
+      port: 9091
+      targetPort: 9091
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth
+  namespace: hoopmatch
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: auth
+  template:
+    metadata:
+      labels:
+        app: auth
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9091"
+    spec:
+      containers:
+        - name: auth
+          image: hoopmatch-auth:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { name: grpc, containerPort: 50051 }
+            - { name: metrics, containerPort: 9091 }
+          envFrom:
+            - configMapRef: { name: hoopmatch-config }
+          env:
+            - { name: GRPC_PORT,    value: "50051" }
+            - { name: METRICS_PORT, value: "9091" }
+            - name: DB_URL
+              value: "postgres://hoopmatch:$(POSTGRES_PASSWORD)@postgres:5432/hoopmatch_auth?sslmode=disable"
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: hoopmatch-secret, key: POSTGRES_PASSWORD } }
+            - name: JWT_SECRET
+              valueFrom: { secretKeyRef: { name: hoopmatch-secret, key: JWT_SECRET } }
+          readinessProbe:
+            tcpSocket: { port: 50051 }
+            initialDelaySeconds: 5
+          livenessProbe:
+            tcpSocket: { port: 50051 }
+            initialDelaySeconds: 30
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits:   { cpu: 500m, memory: 256Mi }

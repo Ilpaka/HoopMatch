@@ -1,0 +1,68 @@
+{{- range $name, $svc := .Values.services }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    app: {{ $name }}
+spec:
+  selector:
+    app: {{ $name }}
+  ports:
+    - name: grpc
+      port: {{ $svc.grpcPort }}
+      targetPort: {{ $svc.grpcPort }}
+    - name: metrics
+      port: {{ $svc.metricsPort }}
+      targetPort: {{ $svc.metricsPort }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+spec:
+  replicas: {{ $svc.replicas }}
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ $svc.metricsPort }}"
+    spec:
+      containers:
+        - name: {{ $name }}
+          image: "{{ $svc.image }}:{{ $.Values.global.imageTag }}"
+          imagePullPolicy: {{ $.Values.global.imagePullPolicy }}
+          ports:
+            - containerPort: {{ $svc.grpcPort }}
+            - containerPort: {{ $svc.metricsPort }}
+          env:
+            - { name: ENV, value: {{ $.Values.config.env | quote }} }
+            - { name: LOG_LEVEL, value: {{ $.Values.config.logLevel | quote }} }
+            - { name: GRPC_PORT, value: {{ $svc.grpcPort | quote }} }
+            - { name: METRICS_PORT, value: {{ $svc.metricsPort | quote }} }
+            - { name: KAFKA_BROKERS, value: {{ $.Values.config.kafkaBrokers | quote }} }
+            - { name: REDIS_ADDR, value: {{ $.Values.config.redisAddr | quote }} }
+            - { name: JWT_SECRET, value: {{ $.Values.config.jwtSecret | quote }} }
+            {{- if not (eq $name "notification") }}
+            - name: DB_URL
+              value: "postgres://{{ $.Values.postgres.user }}:{{ $.Values.postgres.password }}@postgres:5432/hoopmatch_{{ $name }}?sslmode=disable"
+            {{- end }}
+            {{- if eq $name "match" }}
+            - { name: RATING_ADDR, value: "rating:50053" }
+            - { name: NOTIF_ADDR,  value: "notification:50054" }
+            {{- end }}
+          readinessProbe:
+            tcpSocket:
+              port: {{ $svc.grpcPort }}
+            initialDelaySeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: {{ $svc.grpcPort }}
+            initialDelaySeconds: 30
+{{- end }}

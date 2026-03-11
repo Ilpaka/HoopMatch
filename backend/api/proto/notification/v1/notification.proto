@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package notification.v1;
+
+option go_package = "github.com/ilyapanov/hoopmatch/backend/gen/go/notification/v1;notificationv1";
+
+service NotificationService {
+  rpc SendNotification(SendNotificationRequest) returns (SendNotificationResponse);
+  rpc SubscribeNotifications(SubscribeNotificationsRequest) returns (stream Notification);
+}
+
+enum NotificationType {
+  NOTIFICATION_TYPE_UNSPECIFIED = 0;
+  NOTIFICATION_TYPE_MATCH_INVITATION = 1;
+  NOTIFICATION_TYPE_MATCH_STARTED = 2;
+  NOTIFICATION_TYPE_RESULT_SUBMITTED = 3;
+  NOTIFICATION_TYPE_RESULT_CONFIRMED = 4;
+  NOTIFICATION_TYPE_RATING_CHANGED = 5;
+  NOTIFICATION_TYPE_MATCH_CANCELLED = 6;
+}
+
+message Notification {
+  string id = 1;
+  string user_id = 2;
+  NotificationType type = 3;
+  string title = 4;
+  string body = 5;
+  map<string, string> payload = 6;
+  int64 emitted_at_unix = 7;
+}
+
+message SendNotificationRequest {
+  string user_id = 1;
+  NotificationType type = 2;
+  string title = 3;
+  string body = 4;
+  map<string, string> payload = 5;
+}
+
+message SendNotificationResponse {
+  string notification_id = 1;
+}
+
+message SubscribeNotificationsRequest {}

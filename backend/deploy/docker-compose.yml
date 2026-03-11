@@ -1,0 +1,152 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: hoopmatch-postgres
+    environment:
+      POSTGRES_USER: hoopmatch
+      POSTGRES_PASSWORD: hoopmatch
+      POSTGRES_DB: hoopmatch_auth
+    ports:
+      - "5432:5432"
+    volumes:
+      - hoopmatch-pg:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hoopmatch -d hoopmatch_auth"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: hoopmatch-kafka
+    ports:
+      - "9092:9092"
+      - "9094:9094"
+
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: "controller,broker"
+      KAFKA_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093,PLAINTEXT_HOST://:9094"
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:9094"
+      KAFKA_INTER_BROKER_LISTENER_NAME: "PLAINTEXT"
+      KAFKA_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qg"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  redis:
+    image: redis:7-alpine
+    container_name: hoopmatch-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - hoopmatch-redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  auth:
+    image: hoopmatch-auth:dev
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        SERVICE: auth
+    container_name: hoopmatch-auth
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      ENV: dev
+      GRPC_PORT: "50051"
+      METRICS_PORT: "9091"
+      JWT_SECRET: "dev-secret-change-me-please-32-chars"
+      DB_URL: "postgres://hoopmatch:hoopmatch@postgres:5432/hoopmatch_auth?sslmode=disable"
+    ports:
+      - "50051:50051"
+      - "9091:9091"
+
+  match:
+    image: hoopmatch-match:dev
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        SERVICE: match
+    container_name: hoopmatch-match
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      auth: { condition: service_started }
+      rating: { condition: service_started }
+    environment:
+      ENV: dev
+      GRPC_PORT: "50052"
+      METRICS_PORT: "9192"
+      JWT_SECRET: "dev-secret-change-me-please-32-chars"
+      DB_URL: "postgres://hoopmatch:hoopmatch@postgres:5432/hoopmatch_match?sslmode=disable"
+      KAFKA_BROKERS: "kafka:9092"
+      REDIS_ADDR: "redis:6379"
+      RATING_ADDR: "rating:50053"
+      NOTIF_ADDR: "notification:50054"
+    ports:
+      - "50052:50052"
+      - "9192:9192"
+
+  rating:
+    image: hoopmatch-rating:dev
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        SERVICE: rating
+    container_name: hoopmatch-rating
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    environment:
+      ENV: dev
+      GRPC_PORT: "50053"
+      METRICS_PORT: "9193"
+      JWT_SECRET: "dev-secret-change-me-please-32-chars"
+      DB_URL: "postgres://hoopmatch:hoopmatch@postgres:5432/hoopmatch_rating?sslmode=disable"
+      KAFKA_BROKERS: "kafka:9092"
+    ports:
+      - "50053:50053"
+      - "9193:9193"
+
+  notification:
+    image: hoopmatch-notification:dev
+    build:
+      context: ..
+      dockerfile: deploy/docker/Dockerfile
+      args:
+        SERVICE: notification
+    container_name: hoopmatch-notification
+    depends_on:
+      kafka: { condition: service_healthy }
+    environment:
+      ENV: dev
+      GRPC_PORT: "50054"
+      METRICS_PORT: "9194"
+      JWT_SECRET: "dev-secret-change-me-please-32-chars"
+      KAFKA_BROKERS: "kafka:9092"
+    ports:
+      - "50054:50054"
+      - "9194:9194"
+
+volumes:
+  hoopmatch-pg:
+  hoopmatch-redis:

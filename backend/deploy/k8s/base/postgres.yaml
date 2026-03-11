@@ -1,0 +1,67 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: hoopmatch
+spec:
+  selector:
+    app: postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: hoopmatch
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              valueFrom: { secretKeyRef: { name: hoopmatch-secret, key: POSTGRES_USER } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: hoopmatch-secret, key: POSTGRES_PASSWORD } }
+            - name: POSTGRES_DB
+              value: hoopmatch_auth
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                  - sh
+                  - -c
+                  - |
+                    until pg_isready -U "$POSTGRES_USER"; do sleep 1; done
+                    psql -U "$POSTGRES_USER" -tc "SELECT 1 FROM pg_database WHERE datname = 'hoopmatch_match'" | grep -q 1 || psql -U "$POSTGRES_USER" -c "CREATE DATABASE hoopmatch_match"
+                    psql -U "$POSTGRES_USER" -tc "SELECT 1 FROM pg_database WHERE datname = 'hoopmatch_rating'" | grep -q 1 || psql -U "$POSTGRES_USER" -c "CREATE DATABASE hoopmatch_rating"
+                    psql -U "$POSTGRES_USER" -tc "SELECT 1 FROM pg_database WHERE datname = 'hoopmatch_notification'" | grep -q 1 || psql -U "$POSTGRES_USER" -c "CREATE DATABASE hoopmatch_notification"
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "hoopmatch"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi

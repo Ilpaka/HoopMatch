@@ -1,0 +1,8 @@
+.git
+.idea
+.vscode
+deploy/k8s
+coverage.out
+*.test
+*.out
+*.md
